@@ -69,7 +69,7 @@ namespace Obfuz.ObfusPasses.SymbolObfus
             _obfuscationRuleFiles = settings.ruleFiles.ToList();
             _renameRecordMap = new RenameRecordMap(settings.symbolMappingFile, settings.debug, settings.keepUnknownSymbolInSymbolMappingFile, settings.nameRandomSeed == 0);
             _virtualMethodGroupCalculator = new VirtualMethodGroupCalculator();
-            _nameMaker = settings.debug ? NameMakerFactory.CreateDebugNameMaker() : NameMakerFactory.CreateNameMakerBaseASCIICharSet(settings.obfuscatedNamePrefix, settings.nameRandomSeed);
+            _nameMaker = settings.debug ? NameMakerFactory.CreateDebugNameMaker() : NameMakerFactory.CreateProprietaryNameMaker(settings.obfuscatedNamePrefix, settings.nameRandomSeed);
             _customPolicyTypes = settings.customRenamePolicyTypes;
             _enableMemberReordering = settings.enableMemberReordering;
             _nameRandomSeed = settings.nameRandomSeed;

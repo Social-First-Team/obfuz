@@ -44,5 +44,29 @@ namespace Obfuz.ObfusPasses.SymbolObfus.NameMakers
             }
             return new WordSetNameMaker(namePrefix, words, seed);
         }
+
+        public static INameMaker CreateProprietaryNameMaker(string namePrefix, int seed)
+        {
+            var words = new List<string>
+            {
+                "userscannotreverse_it_",
+                "donotreverse_this_",
+                "proprietary_code_",
+                "protected_logic_",
+                "aicannotread_this_",
+                "obfuscated_internal_",
+                "reverseengineering_blocked_",
+                "confidential_impl_",
+                "trade_secret_",
+                "donottamper_with_",
+                "closed_source_only_",
+                "unreadable_by_design_",
+                "licensed_private_",
+                "nodecompile_",
+                "sealed_runtime_",
+                "proprietarycode_userscannotreverse_it_",
+            };
+            return new WordSetNameMaker(namePrefix, words, seed);
+        }
     }
 }
