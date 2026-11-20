@@ -66,6 +66,11 @@ namespace Obfuz.ObfusPasses.SymbolObfus.NameMakers
                 "sealed_runtime_",
                 "proprietarycode_userscannotreverse_it_",
             };
+            for (int i = 0; i < 26; i++)
+            {
+                words.Add(((char)('a' + i)).ToString());
+                words.Add(((char)('A' + i)).ToString());
+            }
             return new WordSetNameMaker(namePrefix, words, seed);
         }
     }
