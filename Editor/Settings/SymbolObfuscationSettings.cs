@@ -36,6 +36,9 @@ namespace Obfuz.Settings
         public string symbolMappingFile;
         public int nameRandomSeed;
         public bool enableMemberReordering;
+        public bool fieldChurn;
+        public int fieldJunkMin;
+        public int fieldJunkMax;
         public List<string> ruleFiles;
         public List<Type> customRenamePolicyTypes;
     }
@@ -66,6 +69,15 @@ namespace Obfuz.Settings
         [Tooltip("shuffle the declaration order of types and members, seeded from nameRandomSeed, so a positional diff of two builds cannot align them. Requires a non-zero nameRandomSeed")]
         public bool enableMemberReordering = false;
 
+        [Tooltip("partially shuffle non-serialized fields of script and [Serializable] types (and their base chains) and inject per-build junk fields, so field-by-offset targeting of named anchor types no longer survives across builds. Serialized field relative order is preserved. Requires enableMemberReordering")]
+        public bool fieldChurn = false;
+
+        [Tooltip("minimum number of junk fields injected per churned type")]
+        public int fieldJunkMin = 2;
+
+        [Tooltip("maximum number of junk fields injected per churned type")]
+        public int fieldJunkMax = 10;
+
         [Tooltip("debug symbol mapping file path, used for debugging purposes")]
         public string debugSymbolMappingFile = "Assets/Obfuz/SymbolObfus/symbol-mapping-debug.xml";
 
@@ -92,6 +104,9 @@ namespace Obfuz.Settings
                 symbolMappingFile = GetSymbolMappingFile(),
                 nameRandomSeed = nameRandomSeed,
                 enableMemberReordering = enableMemberReordering,
+                fieldChurn = fieldChurn,
+                fieldJunkMin = fieldJunkMin,
+                fieldJunkMax = fieldJunkMax,
                 ruleFiles = ruleFiles?.ToList() ?? new List<string>(),
                 customRenamePolicyTypes = customRenamePolicyTypes?.Select(typeName => ReflectionUtil.FindUniqueTypeInCurrentAppDomain(typeName)).ToList() ?? new List<Type>(),
             };

@@ -27,7 +27,7 @@ using System.Linq;
 
 class AllowAll : IObfuscationPolicy
 {
-    public bool NeedRename(TypeDef t) => t.Name != "Plain08";
+    public bool NeedRename(TypeDef t) => t.Name != "Plain08" && t.Name != "IChurnIface";
     public bool NeedRename(MethodDef m) => m.Name != "C";
     public bool NeedRename(FieldDef f) => f.Name != "f3";
     public bool NeedRename(PropertyDef p) => p.Name != "Prop2";
@@ -80,6 +80,48 @@ static class Program
             || key.StartsWith("Fx.PlainStruct#f") || key.StartsWith("Fx.SerialisableData#f")
             || key.StartsWith("Fx.Script#f") || key.StartsWith("Fx.ScriptChild#f") || key.StartsWith("Fx.SoData#f")) return false;
         return true;
+    }
+
+    static bool Locked(FieldDef f)
+    {
+        if (f.IsStatic || f.IsLiteral || f.IsNotSerialized || f.IsInitOnly) return false;
+        if (f.IsPublic) return true;
+        return f.CustomAttributes.Any(c => c.TypeFullName == "UnityEngine.SerializeField"
+            || c.TypeFullName == "UnityEngine.SerializeReference");
+    }
+
+    static TypeDef Base(TypeDef t) => t.BaseType?.ResolveTypeDef();
+
+    static bool IsScript(TypeDef t)
+    {
+        for (var b = Base(t); b != null; b = Base(b))
+        {
+            if ((b.Name == "MonoBehaviour" || b.Name == "ScriptableObject") && b.Namespace == "UnityEngine")
+                return true;
+        }
+        return false;
+    }
+
+    static bool HardPinned(TypeDef t)
+        => t.IsEnum || t.IsValueType || t.IsSequentialLayout || t.IsExplicitLayout || t.Fields.Any(f => f.FieldOffset != null);
+
+    static HashSet<TypeDef> SerBases(ModuleDefMD mod)
+    {
+        var s = new HashSet<TypeDef>();
+        foreach (var t in mod.GetTypes())
+        {
+            if (!t.IsSerializable) continue;
+            for (var b = Base(t); b != null && s.Add(b); b = Base(b)) { }
+        }
+        return s;
+    }
+
+    static bool ChurnTarget(TypeDef t, HashSet<TypeDef> serBases)
+    {
+        if (t.IsGlobalModuleType || t.IsInterface) return false;
+        if (HardPinned(t)) return false;
+        if (serBases.Contains(t)) return true;
+        return t.IsSerializable || IsScript(t);
     }
 
     static int Main()
@@ -207,6 +249,73 @@ static class Program
         }
         double baseRate = baseRenamed == 0 ? 0 : (double)baseAligned / baseRenamed;
         Console.WriteLine($"[fixture-scale only, not the acceptance gate] vs original: {baseAligned}/{baseRenamed} = {baseRate:P1}");
+
+        var policy = new AllowAll();
+        var origMod = Load(dll);
+        var serBases = SerBases(origMod);
+        var targets = origMod.GetTypes().Where(t => ChurnTarget(t, serBases)).Select(t => t.FullName).ToList();
+
+        Check(targets.Contains("Fxc.ChurnScript") && targets.Contains("Fxc.ChurnData")
+            && targets.Contains("Fxc.ChurnScriptBase") && targets.Contains("Fxc.ChurnScriptMid")
+            && targets.Contains("Fx.Script") && targets.Contains("Fx.SerialisableData"), "churn targets include script/serializable types");
+        Check(!targets.Contains("Fx.Colour") && !targets.Contains("Fx.SeqLayout") && !targets.Contains("Fx.ExpLayout")
+            && !targets.Contains("Fx.PlainStruct"), "hard-pinned types are not churn targets");
+        Check(!targets.Contains("Fxc.IChurnIface"), "non-renamed interface is not a churn target");
+
+        var cmod1 = Load(dll);
+        new MemberReorder(1234, policy, true, 2, 10).Process(new List<ModuleDef> { cmod1 });
+        var cmod2 = Load(dll);
+        new MemberReorder(5678, policy, true, 2, 10).Process(new List<ModuleDef> { cmod2 });
+
+        int sixMovableSeen = 0;
+        foreach (var full in targets)
+        {
+            var origType = origMod.Find(full, false);
+            var c1Type = cmod1.Find(full, false);
+            var origNames = origType.Fields.Select(f => f.Name.String).ToList();
+            var origSet = new HashSet<string>(origNames);
+            var lockedBefore = origType.Fields.Where(Locked).Select(f => f.Name.String).ToList();
+            var nonLockedBefore = origType.Fields.Where(f => !Locked(f)).Select(f => f.Name.String).ToList();
+
+            var c1Fields = c1Type.Fields.ToList();
+            var c1Names = c1Fields.Select(f => f.Name.String).ToList();
+            var lockedAfter = c1Fields.Where(Locked).Select(f => f.Name.String).ToList();
+            Check(lockedBefore.SequenceEqual(lockedAfter), "locked subsequence preserved: " + full);
+
+            bool allSurvive = origNames.All(n => c1Names.Count(x => x == n) == 1);
+            Check(allSurvive, "every original field survives exactly once: " + full);
+
+            var junk = c1Fields.Where(f => !origSet.Contains(f.Name.String)).ToList();
+            Check(junk.Count >= 2 && junk.Count <= 10, $"junk count in [2,10] ({junk.Count}): " + full);
+            bool junkShape = junk.All(f => !f.IsStatic && f.IsPrivate && f.CustomAttributes.Count == 0
+                && !f.IsLiteral && !f.IsInitOnly && f.IsNotSerialized);
+            Check(junkShape, "junk fields private/instance/attribute-free/notserialized: " + full);
+            Check(junk.All(f => !Locked(f)), "junk fields never locked: " + full);
+            Check(c1Names.Count == c1Names.Distinct().Count(), "no duplicate field names: " + full);
+
+            if (nonLockedBefore.Count >= 6)
+            {
+                var c2Type = cmod2.Find(full, false);
+                var nl1 = cmod1.Find(full, false).Fields.Where(f => origSet.Contains(f.Name.String) && !Locked(f)).Select(f => f.Name.String).ToList();
+                var nl2 = c2Type.Fields.Where(f => origSet.Contains(f.Name.String) && !Locked(f)).Select(f => f.Name.String).ToList();
+                Check(!nl1.SequenceEqual(nl2), "two seeds differ in non-locked order (>=6 movable): " + full);
+                sixMovableSeen++;
+            }
+        }
+        Check(sixMovableSeen > 0, "at least one churn target has >=6 movable fields");
+
+        Check(Same(before["Fxc.ChurnScript#f"], after1["Fxc.ChurnScript#f"]), "fieldChurn off leaves script fields untouched");
+        Check(Same(before["Fxc.ChurnData#f"], after1["Fxc.ChurnData#f"]), "fieldChurn off leaves serializable fields untouched");
+
+        bool declOwned = cmod1.GetTypes().All(t => t.Fields.All(f => f.DeclaringType == t));
+        Check(declOwned, "junk fields have correct declaring type");
+
+        var iface = cmod1.Find("Fxc.IChurnIface", false);
+        Check(iface != null && iface.Fields.All(f => f.IsStatic), "no instance fields injected into an interface");
+
+        bool threw = false;
+        try { new MemberReorder(1234, policy, true, 8, 2); } catch (Exception) { threw = true; }
+        Check(threw, "inconsistent fieldJunkMin/Max fails closed");
 
         Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
         return failures == 0 ? 0 : 1;

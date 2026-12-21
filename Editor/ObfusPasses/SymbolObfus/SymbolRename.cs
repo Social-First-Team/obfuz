@@ -53,6 +53,9 @@ namespace Obfuz.ObfusPasses.SymbolObfus
         private readonly List<Type> _customPolicyTypes;
         private readonly bool _enableMemberReordering;
         private readonly int _nameRandomSeed;
+        private readonly bool _fieldChurn;
+        private readonly int _fieldJunkMin;
+        private readonly int _fieldJunkMax;
 
         class CustomAttributeInfo
         {
@@ -73,6 +76,9 @@ namespace Obfuz.ObfusPasses.SymbolObfus
             _customPolicyTypes = settings.customRenamePolicyTypes;
             _enableMemberReordering = settings.enableMemberReordering;
             _nameRandomSeed = settings.nameRandomSeed;
+            _fieldChurn = settings.fieldChurn;
+            _fieldJunkMin = settings.fieldJunkMin;
+            _fieldJunkMax = settings.fieldJunkMax;
         }
 
         public void Init()
@@ -213,7 +219,7 @@ namespace Obfuz.ObfusPasses.SymbolObfus
             {
                 int reorderSeed = _nameRandomSeed != 0 ? _nameRandomSeed : (Guid.NewGuid().GetHashCode() | 1);
                 Debug.Log($"[MemberReorder] reordering members with seed {reorderSeed}.");
-                new MemberReorder(reorderSeed, _renamePolicy).Process(_toObfuscatedModules);
+                new MemberReorder(reorderSeed, _renamePolicy, _fieldChurn, _fieldJunkMin, _fieldJunkMax).Process(_toObfuscatedModules);
             }
             _renameRecordMap.Init(_toObfuscatedModules, _nameMaker);
             BuildVirtualMethodGroup();
