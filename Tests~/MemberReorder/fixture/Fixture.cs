@@ -124,3 +124,43 @@ namespace Fx2
 
     public class Holder : UnityEngine.MonoBehaviour { public SerChild data; public SerLeaf deep; }
 }
+
+namespace Fxc
+{
+    public class ChurnScriptBase : UnityEngine.MonoBehaviour
+    {
+        public int basePub;
+        [UnityEngine.SerializeField] private int baseSer;
+        private int bp1, bp2, bp3;
+    }
+
+    public class ChurnScriptMid : ChurnScriptBase
+    {
+        public float midPub;
+        private int mp1;
+    }
+
+    public class ChurnScript : ChurnScriptMid
+    {
+        public int hp;
+        [UnityEngine.SerializeField] private float speed;
+        [System.NonSerialized] public int cache;
+        public static int counter;
+        public readonly int id;
+        public const int Version = 3;
+        private int p1, p2, p3, p4, p5, p6, p7, p8;
+        public ChurnScript() { id = 1; }
+    }
+
+    public interface IChurnIface { int Value { get; } }
+
+    [System.Serializable]
+    public class ChurnData
+    {
+        public int a;
+        public string b;
+        [UnityEngine.SerializeField] private float c;
+        private int d, e, f, g, h, i;
+        [System.NonSerialized] public int j;
+    }
+}

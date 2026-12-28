@@ -27,4 +27,8 @@ namespace UnityEngine
     public class ScriptableObject : Object { }
     [System.AttributeUsage(System.AttributeTargets.Method)]
     public class RuntimeInitializeOnLoadMethodAttribute : System.Attribute { }
+    [System.AttributeUsage(System.AttributeTargets.Field)]
+    public class SerializeField : System.Attribute { }
+    [System.AttributeUsage(System.AttributeTargets.Field)]
+    public class SerializeReference : System.Attribute { }
 }
